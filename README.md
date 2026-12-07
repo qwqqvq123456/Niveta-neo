@@ -1,6 +1,8 @@
 Niveta-neo
 中文增强与自动化 fork，上游为 keyarr/niveta。
 
+https://github.com/keyarr/niveta
+
 相对上游的改动
 简体中文正常显示（de98383）
 
