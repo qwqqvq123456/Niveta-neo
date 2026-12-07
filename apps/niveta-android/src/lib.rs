@@ -31,6 +31,10 @@ use niveta_ui_egui::{Inbox, NivetaApp, Services};
 #[cfg(target_os = "android")]
 pub mod android;
 
+/// Edge-to-edge (immersive) status/navigation bars for Android 15/16/17.
+#[cfg(target_os = "android")]
+mod immersive;
+
 // Mobile open set lives with the importer (`niveta_io::open_extensions`):
 // PNG/JPEG photos, TIFF, PSD/PSB, `.pcraft`, SVG, camera raws and the rest
 // `import` opens. The full list stays in one place so the browser

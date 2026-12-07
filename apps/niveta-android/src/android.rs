@@ -78,7 +78,7 @@ pub(crate) fn remember(app: &AndroidApp) {
 /// any JNI call fails. A failed call can leave a Java exception pending on
 /// this thread, so it is cleared before returning: the next attempt (e.g. the
 /// next Settings fallback) must start clean.
-fn jni_call<T>(f: impl FnOnce(&mut jni::Env, &jni::objects::JObject) -> jni::errors::Result<T>) -> Option<T> {
+pub(crate) fn jni_call<T>(f: impl FnOnce(&mut jni::Env, &jni::objects::JObject) -> jni::errors::Result<T>) -> Option<T> {
     let guard = BRIDGE.get()?.lock().unwrap_or_else(|e| e.into_inner());
     let bridge = guard.as_ref()?;
     let activity = bridge.activity.as_obj();
@@ -326,6 +326,9 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
     android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info));
     log::info!("niveta-android: activity start");
     remember(&app);
+    // Edge-to-edge system bars: extend the surface under the status/nav bars
+    // and make them transparent on Android 15/16/17 (best effort).
+    crate::immersive::setup(&app);
     match app.internal_data_path() {
         Some(dir) => {
             log::info!("niveta-android: data dir {}", dir.display());
