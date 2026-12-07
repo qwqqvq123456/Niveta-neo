@@ -1,201 +1,37 @@
-<h1 align="center">Niveta</h1>
+Niveta-neo
+中文增强与自动化 fork，上游为 keyarr/niveta。
 
-<p align="center">
-  <b>Image editing; an open-source, clean-room reimplementation of Adobe Photoshop, rebuilt in pure Rust.</b><br>
-  Layers, masks, adjustment layers, layer styles, type, vectors, brushes and real PSD files,<br>
-  in a native app written entirely in Rust. Open source, offline, and yours.
-</p>
+相对上游的改动
+简体中文正常显示（de98383）
 
-<p align="center">
-  <img alt="100% Rust" src="https://img.shields.io/badge/100%25-Rust-b7410e?style=flat-square&logo=rust">
-  <img alt="Android arm32 and arm64" src="https://img.shields.io/badge/Android-arm32%20%2F%20arm64-3ddc84?style=flat-square&logo=android&logoColor=white">
-  <img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: early alpha" src="https://img.shields.io/badge/status-early%20alpha-d69e2e?style=flat-square">
-</p>
+上游 UI 只打包 Inter / JetBrains Mono，没有 CJK 字形；其按需加载 CJK 字体的逻辑只查找桌面字体路径，Android 上全部落空，中文显示为方框 □□□。
+修复：crates/text/src/cjk.rs 增加 Android /system/fonts 字体发现（Noto Sans CJK / NotoSansSC / DroidSansFallback / Source Han 等，覆盖简繁日韩）。
+crates/ui-egui/src/cjk_fonts.rs 在 Android 构建中把内置精简字体作为首选 CJK 回退；assets/fonts/NivetaCJK-UI.ttf 是 Noto Sans CJK SC 的子集（约 800 KB，覆盖全部界面翻译字符），保证即使 ROM 精简了系统字体，界面中文也不会变方框。界面之外的任意汉字仍由系统字体兜底。
+Android 15/16/17 状态栏与导航栏沉浸式（5b3d7a0）
 
-<p align="center">
-  Touch first, because this is an Android app: one APK, one Rust engine, the same PSD files<br>
-  as the desktop editor it forked from. No Electron, no web view, no Java UI.
-</p>
+上游 targetSdk 较低，Android 15+ 不会自动启用 edge-to-edge，系统栏保持不透明、内容被内缩。
+修复：apps/niveta-android/src/immersive.rs 通过 AndroidApp::set_window_flags 让画布延伸到系统栏后方，并通过 JNI 把状态栏/导航栏设为透明、关闭三键导航栏的对比度蒙层；旧 API 用 setSystemUiVisibility 兜底。所有调用均为 best-effort，JNI 失败不影响启动。
+自动化
+Workflow	触发	作用
+sync-upstream.yml	每天 03:17 UTC（北京 11:17）或手动	拉取 upstream/main 合并到 main；冲突时保留本 fork 的定制文件；同步上游版本号（Cargo.toml/Cargo.lock）；重新生成 UPSTREAM_CHANGES.md；推送并触发 APK 构建。
+build-android.yml	同步成功后 / 核心文件 push / 手动	构建 arm64 release APK，用仓库 Secrets 中的签名密钥签名，发布到 GitHub Releases（tag v<version>-neo）。
+冲突保护
+scripts/sync-upstream.sh 中的 LOCAL_FILES 列出了本 fork 拥有的文件；合并冲突时对它们执行 git checkout --ours，确保上游更新不会覆盖中文与沉浸式修复。其余文件正常合并上游改动。
 
-<table>
-  <tr>
-    <td width="25%" valign="top">
-      <h3>Familiar by design</h3>
-      The menus, shortcuts, panels and tools are where your hands expect them. If you know Photoshop, you already know Niveta.
-    </td>
-    <td width="25%" valign="top">
-      <h3>Native and fast</h3>
-      A wgpu canvas with a CPU fallback, copy-on-write tiles and multithreaded filters. No Electron, no web view, no waiting.
-    </td>
-    <td width="25%" valign="top">
-      <h3>Real PSD files</h3>
-      Open, edit and save layered Photoshop documents. Re-saving keeps the render of 307 of the 309 psd-tools test files.
-    </td>
-    <td width="25%" valign="top">
-      <h3>Agent-ready</h3>
-      Every action is a command, so anything you can tap, a script or an AI agent can do too through the same engine.
-    </td>
-  </tr>
-</table>
+签名密钥
+首次配置需向仓库添加 4 个 Actions Secrets（本仓库已设置）：
 
-<br>
+SIGNING_KEYSTORE：JKS 文件的 base64 文本
+SIGNING_STOREPASS / SIGNING_KEYPASS：keystore / key 密码
+SIGNING_ALIAS：key 别名
+生成示例：
 
-## Features
-
-Every screenshot here shows the Android app editing public-domain art.
-
-<table>
-  <tr>
-    <td colspan="2" valign="top">
-      <img src="docs/images/niveta-levels.jpg" alt="Levels adjustment controls over Monet's Impression, Sunrise" width="280">
-      <img src="docs/images/niveta-vibrance.jpg" alt="Vibrance adjustment controls over Monet's Impression, Sunrise" width="280">
-      <br>
-      <sub>Levels and Vibrance adjustment layers on Android.<br><i>Impression, Sunrise</i>, Claude Monet, 1872</sub>
-      <h3>Edit without regret</h3>
-      Adjustment layers keep every edit live. Stack Levels, Curves, Vibrance, Hue/Saturation and a dozen more, mask them to an area, reorder them, or turn them off, and your original pixels never change.
-      <br><br>
-      <b>16 adjustment layers</b> that also apply directly to pixels, including Curves with per-channel editing, Levels with a live histogram, Black &amp; White, Channel Mixer, Gradient Map, Photo Filter, Selective Color and Color Lookup (.cube, .3dl, .look). Plus Shadows/Highlights, Replace Color, Match Color, HDR Toning, Desaturate and Equalize.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/niveta-masks.jpg" alt="Vermeer's Girl with a Pearl Earring: an elliptical selection around the face, and a Hue/Saturation layer with an elliptical mask that turns everything outside the face gray" width="280">
-      <br>
-      <sub>An elliptical selection becomes the mask of a Hue/Saturation layer, so only the face keeps its color.<br><i>Girl with a Pearl Earring</i>, Johannes Vermeer, c. 1665</sub>
-      <h3>Selections that understand your image</h3>
-      Marquees, lassos and the Magic Wand for precision; Quick Selection, Object Selection and Select Subject when you want the computer to do the tracing; Select and Mask to refine hair-fine edges.
-      <br><br>
-      Feather, expand, contract, smooth, grow, reselect. Turn any selection into a layer mask, a vector path or a shape. Smart selection runs on your machine, with no cloud and no account.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/niveta-export.jpg" alt="The Export dialog over Klimt's The Kiss: JPG at quality 100 and full size on Android" width="280">
-      <br>
-      <sub>JPG export with quality, metadata and image size controls on Android.<br><i>The Kiss</i>, Gustav Klimt, 1907–1908</sub>
-      <h3>Ship it anywhere</h3>
-      Export As with format, quality, transparency and scale, plus a preview and an instant file-size estimate. Quick Export to PNG in one click.
-      <br><br>
-      Choose a dark Pro theme, the airy Studio themes, or a Classic look.
-    </td>
-  </tr>
-</table>
-
-<br>
-
-## Everything in the box
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h4>52 tools</h4>
-      Move · Rectangular and Elliptical Marquee · Lasso · Polygonal Lasso · Magnetic Lasso · Object Selection · Quick Selection · Magic Wand · Crop · Slice · Slice Select · Eyedropper · Ruler · Note · Count · Spot Healing Brush · Healing Brush · Patch · Content-Aware Move · Red Eye · Brush · Pencil · Mixer Brush · Clone Stamp · Pattern Stamp · History Brush · Eraser · Background Eraser · Magic Eraser · Gradient · Paint Bucket · Blur · Sharpen · Smudge · Dodge · Burn · Sponge · Pen · Horizontal and Vertical Type · Path Selection · Direct Selection · Rectangle · Ellipse · Triangle · Polygon · Line · Custom Shape · Hand · Rotate View · Zoom
-    </td>
-    <td width="33%" valign="top">
-      <h4>A real brush engine</h4>
-      Shape Dynamics, Scattering, Texture, Dual Brush, Color Dynamics, Transfer, Brush Pose, Wet Edges, Build-up and Smoothing (including Pulled String), driven by pen pressure, tilt, rotation and direction. Brush presets, Define Brush from Selection, and deterministic, replayable strokes.
-    </td>
-    <td width="33%" valign="top">
-      <h4>Layers, done properly</h4>
-      Groups, clipping masks, pixel and vector masks, fill layers (solid, gradient and pattern), adjustment layers, live smart objects with smart filters and lossless transforms and warps, multi-layer selection with align, distribute and link, alpha channels and Quick Mask, 27 blend modes, opacity and fill, locks, colour labels, layer filters, merge, flatten, rasterize, Layer via Copy/Cut, Paste Into.
-    </td>
-  </tr>
-  <tr>
-    <td width="33%" valign="top">
-      <h4>Any colour, any depth</h4>
-      RGB, Grayscale, CMYK and Lab documents at 8, 16 and 32 bits per channel. Bit depth and colour model are runtime data, so every tool works at every depth.
-      <br><br>
-      Real ICC colour management in pure Rust: embedded profiles, Assign and Convert to Profile with all four rendering intents and black point compensation, soft proofing (⌘Y) and Gamut Warning (⇧⌘Y) on the GPU.
-    </td>
-    <td width="33%" valign="top">
-      <h4>Formats</h4>
-      PSD and PSB, layered TIFF (Photoshop's layer data in the TIFF, read and written in either byte order), SVG (opens as shape layers, places as a vector Smart Object), plus flat PNG, JPEG, TIFF, WebP (lossy and lossless), GIF, BMP, TGA, ICO, QOI, PNM, OpenEXR and Radiance HDR, each keeping the depths it can hold: PNG 8/16-bit, TIFF 8/16-bit and 32-bit float, OpenEXR half and float. The 8-bit-only formats reduce higher depths on export and say so. The <a href="crates/codecs/README.md#capability-matrix-default-build">codec capability matrix</a> lists every format. HEIC photos from iPhone and Mac are read-only and AVIF is write-only; both live behind optional build features (<code>heif</code>, <code>avif</code>) that the APK does not turn on yet. Camera raws (DNG, CR2, uncompressed/lossless TIFF-EP) develop into 16-bit documents, and <code>.pcraft</code> is the native format.
-    </td>
-    <td width="33%" valign="top">
-      <h4>The everyday essentials</h4>
-      Auto Tone, Contrast and Color · Equalize · Image and Canvas Size · Crop and Trim · Reveal All · Edit › Fill and Stroke · Copy Merged · Paste in Place · guides, rulers, grid and snapping · Actions record and replay · a command palette (⌘F).
-    </td>
-  </tr>
-</table>
-
-<br>
-
-## PSD without compromise
-
-Niveta's PSD support is a standalone crate written from Adobe's public specification and tested against a corpus of real-world files.
-
-- **Faithful round trips:** opening and re-saving a document renders the same for 307 of the 309 files in the psd-tools test set and 169 of 170 in our mixed ag-psd/psd-tools set (`crates/io/tests/corpus.rs`; fetch the psd-tools set with `cargo xtask corpus --psd-tools`), and anything we don't model yet (raw blocks, descriptors, extras) is carried over instead of being dropped. A re-saved file is not byte-identical to its source: Niveta rewrites image resources, layer records and the composite. Only the standalone `niveta-psd` crate, parsing and writing a file without the document model, reproduces every parseable corpus file byte for byte (`crates/psd/tests/corpus.rs`).
-- **Pixels that match:** a composite oracle compares our render with Photoshop's own merged image, covering gradient interpolation (Classic, Perceptual and Linear), layer effects, shape strokes, clipping and fill opacity.
-- **Large documents:** PSB, 16 and 32-bit files, and CMYK and Lab documents open natively.
-
-## Under the hood
-
-- **Engine first:** a pure-data document model and a command engine, with a thin egui UI on top. Layering is enforced at build time across 21 crates.
-- **Everything is a command:** one registry, and all 627 Photoshop menu items are wired to commands in it ([`docs/parity.md`](docs/parity.md)). The touch shell, the tests and an agent all call the same engine, so anything you can tap is scriptable. Wiring is not behaviour; the status note below is honest about that.
-- **Two compositors:** the CPU compositor renders the canvas and is the reference oracle; the wgpu compositor is tested against it. The canvas display is wgpu by default with a CPU fallback, so zoom, the pixel grid and the pasteboard draw on the GPU.
-- **Copy-on-write tiles:** 256² sparse tiles make undo cheap and huge canvases light, and effect maps are cached per layer state.
-- **Android shell:** `apps/niveta-android` puts the same engine behind a touch chrome and packages it with xbuild. No Electron, no web view, no Java UI.
-- **Clean-room:** implemented from public specs and observed behaviour only. No proprietary code, shaders or assets.
-- **Tested:** more than 4,600 tests (`cargo xtask stats`), including PSD round trips, synthetic generators, compositor oracles and multi-depth checks.
-
-## Get started
-
-Prerequisites: Rust stable (1.95+), an Android SDK with NDK and build-tools, and `x` (xbuild: `cargo install xbuild`). Point `ANDROID_HOME` at the SDK and add the Rust Android target once:
-
-```sh
-git clone https://github.com/keyarr/niveta
-cd niveta
+keytool -genkeypair -keystore signing.jks -alias neo -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 signing.jks   # 填入 SIGNING_KEYSTORE
+本地构建
+export ANDROID_HOME=/path/to/android-sdk
 rustup target add aarch64-linux-android
-cargo test --workspace                           # the test suite
-cargo xtask android build                        # debug APK, one command
-cargo xtask android install --release            # release APK onto the attached device
-cargo xtask android log                          # the app's log from the device
-```
-
-`cargo xtask android` also has `devices`. It checks the SDK, NDK, target and linker setup before `x` runs, and points the NDK clang at the build itself, so no machine-specific cargo config is needed. Details in [`docs/development.md`](docs/development.md).
-
-Japanese fonts for the UI and Type tool come from [craft-fonts](https://github.com/storytold/craft-fonts), an optional build input. Without it Niveta uses the system CJK fonts:
-
-```sh
-git clone https://github.com/storytold/craft-fonts ../craft-fonts
-CRAFT_FONTS_DIR="$PWD/../craft-fonts" cargo xtask android build --release
-```
-
-New contributors and AI agents: start with [`AGENTS.md`](AGENTS.md), then [`docs/`](docs/).
-
-Release builds ship a signed APK (`app.niveta`); see [`docs/releasing.md`](docs/releasing.md).
-
-> [!IMPORTANT]
-> **Status:** Niveta is in early alpha, and we want to be straight about where it stands: much of Photoshop's feature surface exists in some form, but **it is not yet a Photoshop replacement for daily professional work**. The biggest gaps are AI/generative features, about twenty missing tools, depth in typography and pro workflows, and plug-in compatibility. Every Photoshop menu item is wired to a command ([`docs/parity.md`](docs/parity.md)), but that measures wiring, not behaviour. The honest, dimension-by-dimension picture and where we're going next are in the [roadmap's parity assessment](docs/roadmap.md#honest-parity-assessment-2026-10-05). Expect rough edges, and please file issues with your device, Android version, document size, layer count and a screenshot.
-
-## Documentation
-
-The docs live in [`docs/`](docs/). Start with [`architecture.md`](docs/architecture.md) for the crate map and the engine/UI seam, then [`development.md`](docs/development.md) for the build, the device loop and the test corpora. The generated [`parity.md`](docs/parity.md) and [`scorecard.md`](docs/scorecard.md) say where the Photoshop surface actually stands.
-
-## Security
-
-The repository [security policy](SECURITY.md) covers reporting a vulnerability and handling malicious files. Parser hardening and the fuzz target live in `crates/psd/fuzz`, under the never-crash rules in [`AGENTS.md`](AGENTS.md).
-
-## Test corpora
-
-Niveta reuses PhotoCraft's PSD test corpus (`photocraft-corpus`), alongside the `psd-tools`, `ag-psd` and PngSuite test sets. All datasets are pinned and SHA-256-verified. Fetch them with `cargo xtask corpus --all` and run the tests with `cargo xtask test-corpus` (see [docs/development.md](docs/development.md) for details).
-
-## Downloads
-
-APK builds for ARM 32-bit and 64-bit are available on the [releases page](https://github.com/keyarr/niveta/releases), with `<ver>` in the file names and a `SHA256SUMS.txt` checksum for every file. The 32-bit build has not been tested. Niveta is in early alpha.
-
-### Android
-
-| Build | File | Notes |
-|---|---|---|
-| APK, arm32 | `niveta-<ver>-android-arm32.apk` | Untested; `adb install` it or sideload from the file manager |
-| APK, arm64 | `niveta-<ver>-android-arm64.apk` | Signed; `adb install` it or sideload from the file manager |
-
-## License and credits
-
-Niveta is a fork of [PhotoCraft](https://github.com/storytold/photocraft) by the ArtCraft Team. The original PhotoCraft code is licensed under the MIT License or Apache License 2.0, at your option. Original copyright and license notices are preserved in `NOTICE`, `LICENSE-MIT` and `LICENSE-APACHE`.
-
-Bundled fonts, icons, images and other assets retain their own licenses. See `ATTRIBUTION.md`. Sources for public-domain artwork are listed in `docs/images/SOURCES.md`.
-
-**Niveta is an independent fork and is not affiliated with, sponsored by, or endorsed by the ArtCraft Team. The ArtCraft name, wordmark and logos are trademarks of the ArtCraft Team and are not covered by the software licenses. Niveta is based on PhotoCraft by the ArtCraft Team.**
-
-<sub>Adobe and Photoshop, are trademarks or registered trademarks of Adobe Inc. in the United States and/or other countries. Niveta is an independent, open-source project and is not affiliated with, sponsored by or endorsed by Adobe Inc.; these names are used only to describe the workflows it is compatible with.</sub>
+cargo install xbuild --locked
+bash scripts/prepare-android-env.sh
+cargo xtask android build --release
+bash scripts/sign-apk.sh target/x/release/android/niveta-android.apk my.apk
