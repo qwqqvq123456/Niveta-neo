@@ -28,9 +28,10 @@ use crate::theme::Tokens;
 
 /// Height of the home top bar (without the Android status inset).
 const BAR_H: f32 = 56.0;
-/// Status inset on-device; egui does not report the real one.
+/// Status inset on-device. The shell runs true immersive fullscreen (bars
+/// hidden), so there is no status bar to clear.
 #[cfg(target_os = "android")]
-const SAFE_TOP: f32 = 30.0;
+const SAFE_TOP: f32 = 0.0;
 #[cfg(not(target_os = "android"))]
 const SAFE_TOP: f32 = 0.0;
 

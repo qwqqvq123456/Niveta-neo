@@ -20,13 +20,12 @@ use crate::{NivetaApp, icons, widgets};
 /// Help-menu search test covers a narrow 800 pt window, so the breakpoint stays below it).
 pub const MOBILE_WIDTH: f32 = 720.0;
 
-/// Space kept above the mobile header so it clears the Android status bar, which
-/// draws over the app's window (Material needs at least 24dp here; 30pt keeps
-/// "Home", the title, "Exportar" and "..." off the notifications).
-/// egui doesn't report the real inset, so this is the standard status-bar
-/// height until the shell reads it from the OS; desktop is unaffected.
+/// The Android shell runs true immersive fullscreen: `immersive.rs` hides the
+/// status/navigation bars (with transient-by-swipe behaviour), so the surface
+/// already spans the whole display. No manual status-bar clearance is needed —
+/// keeping it would leave a dead 30pt band above the header. Desktop is 0 too.
 #[cfg(target_os = "android")]
-const SAFE_TOP: f32 = 30.0;
+const SAFE_TOP: f32 = 0.0;
 #[cfg(not(target_os = "android"))]
 const SAFE_TOP: f32 = 0.0;
 
