@@ -1,0 +1,77 @@
+name: Sync Upstream
+
+# Keeps this fork current with keyarr/niveta: merges upstream/main, preserves
+# our fork patches (Chinese fonts + Android edge-to-edge), syncs the version
+# number and refreshes UPSTREAM_CHANGES.md. After a successful merge it pushes
+# and dispatches the APK build so releases always track upstream.
+
+on:
+  schedule:
+    # Every day at 03:17 UTC (11:17 Beijing). Staggered to avoid GitHub's
+    # top-of-hour scheduler congestion.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: 'Always dispatch an APK build even with no upstream changes'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork (full history for merge)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Ensure upstream remote
+        run: |
+          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/keyarr/niveta.git
+
+      - name: Sync upstream (merge + version + changelog)
+        id: sync
+        run: bash scripts/sync-upstream.sh
+
+      - name: Detect changes and push
+        id: changes
+        run: |
+          if git diff --quiet HEAD && git diff --cached --quiet HEAD; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No local changes after sync."
+          else
+            git add -A
+            git commit -m "chore(sync): upstream $(git rev-parse --short FETCH_HEAD)" || true
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push synced main
+        if: steps.changes.outputs.changed == 'true'
+        run: git push origin main
+
+      - name: Dispatch APK build
+        if: steps.changes.outputs.changed == 'true' || inputs.force_build
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'build-android.yml',
+              ref: 'main',
+              inputs: { reason: 'upstream-sync' }
+            });

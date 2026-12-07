@@ -1,0 +1,119 @@
+name: Build Android Release
+
+# Builds a signed arm64 release APK of the fork (with the Chinese-font and
+# edge-to-edge patches) and publishes it on a GitHub Release. Triggered after a
+# successful upstream sync, on version bumps, and manually.
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Why this build was started'
+        type: string
+        default: 'manual'
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'apps/niveta-android/**'
+      - 'crates/**'
+      - 'assets/fonts/**'
+  workflow_run:
+    workflows: ['Sync Upstream']
+    types: [completed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # On workflow_run, only proceed if the sync workflow succeeded.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Rust (aarch64 Android target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-release
+
+      - name: Install xbuild
+        run: cargo install xbuild --locked
+
+      - name: Prepare Android SDK/NDK environment
+        run: bash scripts/prepare-android-env.sh
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION="$(cargo xtask version 2>/dev/null | tail -1 | tr -d '[:space:]')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building version $VERSION"
+
+      - name: Build release APK
+        run: cargo xtask android build --release
+
+      - name: Sign APK
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_STOREPASS: ${{ secrets.SIGNING_STOREPASS }}
+          SIGNING_KEYPASS: ${{ secrets.SIGNING_KEYPASS }}
+          SIGNING_ALIAS: ${{ secrets.SIGNING_ALIAS }}
+        run: |
+          bash scripts/sign-apk.sh \
+            target/x/release/android/niveta-android.apk \
+            "niveta-neo-${{ steps.version.outputs.version }}-android-arm64.apk"
+
+      - name: Verify APK metadata
+        run: |
+          APK="$(ls niveta-neo-*-android-arm64.apk)"
+          "${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump badging "$APK" | head -6
+          echo "APK=$APK" >> "$GITHUB_ENV"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: niveta-neo-android-arm64
+          path: |
+            niveta-neo-*-android-arm64.apk
+            niveta-neo-*-android-arm64.apk.sha256
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}-neo
+          name: Niveta-neo v${{ steps.version.outputs.version }}
+          body: |
+            Automated release of `qwqqvq123456/Niveta-neo`.
+
+            Fork changes:
+            - Simplified Chinese UI renders correctly on Android (bundled CJK font subset + `/system/fonts` discovery).
+            - Immersive edge-to-edge status/navigation bars on Android 15/16/17.
+            - Auto-synced from upstream `keyarr/niveta` (version `${{ steps.version.outputs.version }}`).
+
+            See `UPSTREAM_CHANGES.md` for the upstream commit log.
+          files: |
+            niveta-neo-*-android-arm64.apk
+            niveta-neo-*-android-arm64.apk.sha256
+          draft: false
+          prerelease: false
