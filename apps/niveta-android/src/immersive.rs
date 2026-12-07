@@ -91,6 +91,28 @@ fn jni_system_ui_visibility() -> Option<()> {
     })
 }
 
+/// Let the surface extend into the display cutout (notch/punch-hole) and the
+/// area where the status bar used to be. Without this, Android refuses to
+/// render content in that strip and fills it with the window background — the
+/// "status bar area has no content" symptom. SHORT_EDGES = 1 (API 27+).
+fn jni_cutout_and_no_fits(sdk: i32) -> Option<()> {
+    if sdk < 27 {
+        return None;
+    }
+    jni_call(|env, activity| {
+        let window = env.call_method(activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?.l()?;
+        // WindowManager.LayoutParams lp = window.getAttributes();
+        let lp = env.call_method(&window, jni::jni_str!("getAttributes"), jni::jni_sig!("()Landroid/view/WindowManager$LayoutParams;"), &[])?.l()?;
+        // lp.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES (1)
+        env.set_field(&lp, jni::jni_str!("layoutInDisplayCutoutMode"), jni::jni_sig!("I"), 1i32.into())?;
+        env.call_method(&window, jni::jni_str!("setAttributes"), jni::jni_sig!("(Landroid/view/WindowManager$LayoutParams;)V"), &[(&lp).into()])?;
+        // Also tell the decor view itself not to fit around system windows.
+        let decor = env.call_method(&window, jni::jni_str!("getDecorView"), jni::jni_sig!("()Landroid/view/View;"), &[])?.l()?;
+        env.call_method(&decor, jni::jni_str!("setFitsSystemWindows"), jni::jni_sig!("(Z)V"), &[false.into()])?;
+        Ok(())
+    })
+}
+
 /// Modern API: hide bars via InsetsController, transient on edge swipe.
 fn jni_insets_hide(sdk: i32) -> Option<()> {
     if sdk < 30 {
@@ -113,6 +135,7 @@ fn apply_immersive() -> bool {
     ok |= jni_window_flags().is_some();
     ok |= jni_transparent_bars().is_some();
     ok |= jni_decor_fits_false(sdk).is_some();
+    ok |= jni_cutout_and_no_fits(sdk).is_some();
     ok |= jni_system_ui_visibility().is_some();
     ok |= jni_insets_hide(sdk).is_some();
     ok
