@@ -48,6 +48,25 @@ pub fn no_embedded(_: CjkScript) -> Vec<&'static CraftFont> {
     Vec::new()
 }
 
+/// 内置的精简 CJK UI 字体（asssets/fonts/NivetaCJK-UI.ttf 的子集，覆盖界面全部翻译字符）。
+/// 只在 Android 构建中嵌入：ROM 自带的字体路径因厂商而异，内置字体保证简体中文永不显示为方框；
+/// 界面之外的任意汉字仍由系统字体（font_files）继续兜底。
+#[cfg(target_os = "android")]
+pub const BUNDLED_CJK: CraftFont = CraftFont {
+    family: "Niveta CJK UI",
+    style: "Regular",
+    scripts: &["Hans", "Hant", "Jpan", "Kore"],
+    bytes: include_bytes!("../../../assets/fonts/NivetaCJK-UI.ttf"),
+};
+
+/// Android 的 embedded 回退源：内置精简字体优先，其后才是可选的 craft-fonts（日文字体）。
+#[cfg(target_os = "android")]
+pub fn embedded_android(script: CjkScript) -> Vec<&'static CraftFont> {
+    let mut v = vec![&BUNDLED_CJK];
+    v.extend(craft_embedded(script));
+    v
+}
+
 impl Sources {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn system() -> Self {
@@ -58,6 +77,12 @@ impl Sources {
             },
             files: cjk::font_files,
             last_resort: cjk::last_resort_files,
+            // On Android the bundled UI subset is tried first (covers every translated string),
+            // then the system fonts picked by script. On desktop only the optional craft-fonts
+            // Japanese faces are embedded; CJK otherwise comes from the OS.
+            #[cfg(target_os = "android")]
+            embedded: embedded_android,
+            #[cfg(not(target_os = "android"))]
             embedded: craft_embedded,
         }
     }

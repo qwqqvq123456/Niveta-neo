@@ -249,6 +249,53 @@ pub fn font_files(script: CjkScript) -> Vec<FontFile> {
             TraditionalChinese => vec![w("msjh.ttc", "Microsoft JhengHei"), w("msjh.ttf", ""), w("mingliu.ttc", "")],
             Korean => vec![w("malgun.ttf", ""), w("gulim.ttc", "")],
         }
+    } else if cfg!(target_os = "android") {
+        // Android keeps its system fonts under /system/fonts (readable by every app).
+        // Names vary by Android version and vendor ROM, so list every known spelling; the
+        // loader skips paths that do not exist and picks the face by family name inside a
+        // .ttc collection. AOSP 5-9 ships NotoSansCJK-Regular.ttc, Android 10+ ships
+        // per-script NotoSansSC/TC/JP/KR (static .otf or variable .ttf), and old or
+        // vendor ROMs carry DroidSansFallback / Source Han / vendor fonts.
+        let a = |file: &str, family: &'static str| FontFile { path: std::path::Path::new("/system/fonts").join(file), family };
+        match script {
+            Japanese => vec![
+                a("NotoSansCJK-Regular.ttc", "Noto Sans CJK JP"),
+                a("NotoSansCJKjp-Regular.otf", "Noto Sans CJK JP"),
+                a("NotoSansJP-Regular.otf", "Noto Sans JP"),
+                a("NotoSansJP-VF.ttf", "Noto Sans JP"),
+                a("NotoSerifCJK-Regular.ttc", "Noto Serif CJK JP"),
+                a("DroidSansFallback.ttf", ""),
+                a("DroidSansFallbackFull.ttf", ""),
+            ],
+            SimplifiedChinese => vec![
+                a("NotoSansCJK-Regular.ttc", "Noto Sans CJK SC"),
+                a("NotoSansSC-Regular.otf", "Noto Sans SC"),
+                a("NotoSansSC-VF.ttf", "Noto Sans SC"),
+                a("NotoSansCJKsc-Regular.otf", "Noto Sans CJK SC"),
+                a("NotoSerifCJKsc-Regular.otf", "Noto Serif CJK SC"),
+                a("SourceHanSansSC-Regular.otf", "Source Han Sans SC"),
+                a("DroidSansFallbackFull.ttf", ""),
+                a("DroidSansFallback.ttf", ""),
+            ],
+            TraditionalChinese => vec![
+                a("NotoSansCJK-Regular.ttc", "Noto Sans CJK TC"),
+                a("NotoSansTC-Regular.otf", "Noto Sans TC"),
+                a("NotoSansTC-VF.ttf", "Noto Sans TC"),
+                a("NotoSansCJKtc-Regular.otf", "Noto Sans CJK TC"),
+                a("NotoSerifCJKtc-Regular.otf", "Noto Serif CJK TC"),
+                a("SourceHanSansTC-Regular.otf", "Source Han Sans TC"),
+                a("DroidSansFallbackFull.ttf", ""),
+                a("DroidSansFallback.ttf", ""),
+            ],
+            Korean => vec![
+                a("NotoSansCJK-Regular.ttc", "Noto Sans CJK KR"),
+                a("NotoSansKR-Regular.otf", "Noto Sans KR"),
+                a("NotoSansKR-VF.ttf", "Noto Sans KR"),
+                a("NotoSansCJKkr-Regular.otf", "Noto Sans CJK KR"),
+                a("DroidSansFallbackFull.ttf", ""),
+                a("DroidSansFallback.ttf", ""),
+            ],
+        }
     } else {
         // One Noto Sans CJK collection covers all four scripts; the face picks the glyph forms.
         let noto = match script {
@@ -326,6 +373,12 @@ pub fn last_resort_files() -> Vec<FontFile> {
     } else if cfg!(target_os = "windows") {
         let dir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
         vec![FontFile { path: std::path::Path::new(&dir).join("Fonts").join("ARIALUNI.TTF"), family: "" }]
+    } else if cfg!(target_os = "android") {
+        // Broad-coverage CJK faces that ship with Android, tried after the script-specific ones.
+        ["/system/fonts/DroidSansFallbackFull.ttf", "/system/fonts/DroidSansFallback.ttf", "/system/fonts/NotoSansCJK-Regular.ttc"]
+            .iter()
+            .map(|p| f(p))
+            .collect()
     } else {
         with_flatpak_host_fonts(vec![
             f("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"),
