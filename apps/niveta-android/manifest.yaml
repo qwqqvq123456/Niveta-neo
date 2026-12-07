@@ -11,6 +11,13 @@ android:
     package: app.niveta
     application:
       label: Niveta
+      # True immersive fullscreen from window creation. The default
+      # (Theme.Light.NoTitleBar) is non-fullscreen: on Android 15+/17 the
+      # opaque status/nav bars cover the egui toolbar and intercept touches.
+      # A platform theme needs no AppCompat dependency and cannot be reset by
+      # the JNI timing that made the runtime-only fix unreliable. The
+      # immersive.rs keeper still hides the transient bars on edge swipe.
+      theme: "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
     # On-device browser (`device_browser`): photos come through the runtime
     # dialog (media on new devices, storage on old), anything else shared
     # (a PSD or .pcraft in Download is not "media") through the all-files

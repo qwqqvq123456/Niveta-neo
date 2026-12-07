@@ -137,8 +137,13 @@ fn keeper(generation: u64) {
 /// the JNI bridge is live. Native flags are applied synchronously; the JNI
 /// hide runs on a keeper thread once the window is actually attached.
 pub fn setup(app: &AndroidApp) {
+    // Set the native FULLSCREEN window flag (the previous code only used
+    // LAYOUT_* flags, which draw behind the bars but never hide them).
+    // LAYOUT_NO_LIMITS/IN_SCREEN let the surface span the entire display.
     app.set_window_flags(
-        WindowManagerFlags::LAYOUT_NO_LIMITS | WindowManagerFlags::LAYOUT_IN_SCREEN,
+        WindowManagerFlags::FULLSCREEN
+            | WindowManagerFlags::LAYOUT_NO_LIMITS
+            | WindowManagerFlags::LAYOUT_IN_SCREEN,
         WindowManagerFlags::FORCE_NOT_FULLSCREEN,
     );
 
